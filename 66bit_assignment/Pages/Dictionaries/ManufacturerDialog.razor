@@ -1,0 +1,128 @@
+﻿@using System.ComponentModel.DataAnnotations
+@using System.Net.Http.Json
+@using MudBlazor
+@using Features.DeviceTypes.DTOs
+
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <DialogContent>
+        <MudStack Spacing="3">
+            <MudText Typo="Typo.h6">
+                @(IsEditMode ? "Редактирование производителя" : "Новый производитель")
+            </MudText>
+
+            <EditForm Model="Model" OnValidSubmit="SaveAsync">
+                <DataAnnotationsValidator />
+
+                <MudStack Spacing="2">
+                    <MudTextField @bind-Value="Model.Name"
+                                  Label="Наименование"
+                                  Variant="Variant.Outlined"
+                                  Required="true"
+                                  Immediate="true" />
+
+                    <MudTextField @bind-Value="Model.Description"
+                                  Label="Описание"
+                                  Variant="Variant.Outlined"
+                                  Lines="3"
+                                  Immediate="true" />
+                </MudStack>
+            </EditForm>
+        </MudStack>
+    </DialogContent>
+
+    <DialogActions>
+        <MudButton Variant="Variant.Text" OnClick="Cancel">
+            Отмена
+        </MudButton>
+
+        <MudButton Variant="Variant.Filled"
+                   Color="Color.Primary"
+                   OnClick="SaveAsync">
+            Сохранить
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code
+{
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public bool IsEditMode { get; set; }
+
+    [Parameter]
+    public FormModel InitialModel { get; set; } = new();
+
+    private FormModel Model { get; set; } = new();
+
+    protected override void OnParametersSet()
+    {
+        Model = new FormModel
+        {
+            Id = InitialModel.Id,
+            Name = InitialModel.Name,
+            Description = InitialModel.Description
+        };
+    }
+
+    private async Task SaveAsync()
+    {
+        try
+        {
+            if (IsEditMode)
+            {
+                var dto = new UpdateManufacturerDto
+                {
+                    Id = Model.Id,
+                    Name = Model.Name,
+                    Description = Model.Description
+                };
+
+                var response = await Http.PutAsJsonAsync("api/manufacturers", dto);
+                response.EnsureSuccessStatusCode();
+
+                Snackbar.Add("Производитель обновлён", Severity.Success);
+            }
+            else
+            {
+                var dto = new CreateManufacturerDto
+                {
+                    Name = Model.Name,
+                    Description = Model.Description
+                };
+
+                var response = await Http.PostAsJsonAsync("api/manufacturers", dto);
+                response.EnsureSuccessStatusCode();
+
+                Snackbar.Add("Производитель добавлен", Severity.Success);
+            }
+
+            MudDialog.Close(DialogResult.Ok(true));
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Ошибка сохранения: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private void Cancel()
+    {
+        MudDialog.Cancel();
+    }
+
+    public sealed class FormModel
+    {
+        public Guid Id { get; set; }
+
+        [Required(ErrorMessage = "Укажите наименование")]
+        [StringLength(200, ErrorMessage = "Максимум 200 символов")]
+        public string Name { get; set; } = string.Empty;
+
+        [StringLength(1000, ErrorMessage = "Максимум 1000 символов")]
+        public string? Description { get; set; }
+    }
+}

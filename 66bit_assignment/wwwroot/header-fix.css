@@ -1,0 +1,27 @@
+/* Фикс перекрытия контента шапкой */
+.layout-container {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+}
+
+.app-bar-sticky {
+    position: sticky !important;
+    top: 0 !important;
+    z-index: 1100 !important;
+    background: #1976d2 !important;
+    color: #fff !important;
+    flex-shrink: 0 !important;
+}
+
+.app-bar-sticky .mud-button-root,
+.app-bar-sticky .mud-button-root .mud-button-label,
+.app-bar-sticky .mud-button-base {
+    color: #fff !important;
+}
+
+.main-content {
+    flex-grow: 1;
+    overflow-y: auto;
+    padding-top: 1rem !important;
+}

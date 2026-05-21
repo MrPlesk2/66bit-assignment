@@ -1,0 +1,349 @@
+﻿@page "/dictionaries"
+
+@using System.Net.Http.Json
+@using MudBlazor
+@using Features.Manufacturers.DTOs
+@using Features.DeviceTypes.DTOs;
+
+@inject HttpClient Http
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+
+<MudPaper Class="pa-4" Elevation="1">
+    <MudStack Spacing="3">
+        <MudStack Row="true" AlignItems="AlignItems.Center" JustifyContent="SpaceBetween">
+            <div>
+                <MudText Typo="Typo.h4">Справочники</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    Производители и типы техники
+                </MudText>
+            </div>
+        </MudStack>
+
+        <MudTabs Rounded="true" ApplyEffectsToContainer="true">
+            <MudTabPanel Text="Производители">
+                <MudStack Spacing="2" Class="mt-4">
+                    <MudStack Row="true" JustifyContent="SpaceBetween" AlignItems="AlignItems.Center">
+                        <MudText Typo="Typo.h6">Список производителей</MudText>
+                        <MudButton Variant="Variant.Filled"
+                                   Color="Color.Primary"
+                                   StartIcon="@Icons.Material.Filled.Add"
+                                   OnClick="OpenCreateManufacturerDialog">
+                            Добавить
+                        </MudButton>
+                    </MudStack>
+
+                    <MudTable Items="_manufacturers"
+                              Dense="true"
+                              Hover="true"
+                              Striped="true"
+                              Loading="_loadingManufacturers">
+                        <HeaderContent>
+                            <MudTh>Наименование</MudTh>
+                            <MudTh>Описание</MudTh>
+                            <MudTh>Дата создания</MudTh>
+                            <MudTh>Дата обновления</MudTh>
+                            <MudTh Class="text-right">Действия</MudTh>
+                        </HeaderContent>
+
+                        <RowTemplate>
+                            <MudTd DataLabel="Наименование">@context.Name</MudTd>
+                            <MudTd DataLabel="Описание">
+                                @(!string.IsNullOrWhiteSpace(context.Description) ? context.Description : "—")
+                            </MudTd>
+                            <MudTd DataLabel="Дата создания">@FormatDate(context.CreatedAt)</MudTd>
+                            <MudTd DataLabel="Дата обновления">@FormatDate(context.UpdatedAt)</MudTd>
+                            <MudTd DataLabel="Действия" Class="text-right">
+                                <MudIconButton Icon="@Icons.Material.Filled.Edit"
+                                               Color="Color.Primary"
+                                               Title="Редактировать"
+                                               OnClick="() => OpenEditManufacturerDialog(context)" />
+                                <MudIconButton Icon="@Icons.Material.Filled.Delete"
+                                               Color="Color.Error"
+                                               Title="Удалить"
+                                               OnClick="() => ConfirmDeleteManufacturer(context)" />
+                            </MudTd>
+                        </RowTemplate>
+
+                        <NoRecordsContent>
+                            <MudText Class="pa-4">Записи не найдены</MudText>
+                        </NoRecordsContent>
+                    </MudTable>
+                </MudStack>
+            </MudTabPanel>
+
+            <MudTabPanel Text="Типы техники">
+                <MudStack Spacing="2" Class="mt-4">
+                    <MudStack Row="true" JustifyContent="SpaceBetween" AlignItems="AlignItems.Center">
+                        <MudText Typo="Typo.h6">Список типов техники</MudText>
+                        <MudButton Variant="Variant.Filled"
+                                   Color="Color.Primary"
+                                   StartIcon="@Icons.Material.Filled.Add"
+                                   OnClick="OpenCreateDeviceTypeDialog">
+                            Добавить
+                        </MudButton>
+                    </MudStack>
+
+                    <MudTable Items="_deviceTypes"
+                              Dense="true"
+                              Hover="true"
+                              Striped="true"
+                              Loading="_loadingDeviceTypes">
+                        <HeaderContent>
+                            <MudTh>Наименование</MudTh>
+                            <MudTh>Описание</MudTh>
+                            <MudTh>Дата создания</MudTh>
+                            <MudTh>Дата обновления</MudTh>
+                            <MudTh Class="text-right">Действия</MudTh>
+                        </HeaderContent>
+
+                        <RowTemplate>
+                            <MudTd DataLabel="Наименование">@context.Name</MudTd>
+                            <MudTd DataLabel="Описание">
+                                @(!string.IsNullOrWhiteSpace(context.Description) ? context.Description : "—")
+                            </MudTd>
+                            <MudTd DataLabel="Дата создания">@FormatDate(context.CreatedAt)</MudTd>
+                            <MudTd DataLabel="Дата обновления">@FormatDate(context.UpdatedAt)</MudTd>
+                            <MudTd DataLabel="Действия" Class="text-right">
+                                <MudIconButton Icon="@Icons.Material.Filled.Edit"
+                                               Color="Color.Primary"
+                                               Title="Редактировать"
+                                               OnClick="() => OpenEditDeviceTypeDialog(context)" />
+                                <MudIconButton Icon="@Icons.Material.Filled.Delete"
+                                               Color="Color.Error"
+                                               Title="Удалить"
+                                               OnClick="() => ConfirmDeleteDeviceType(context)" />
+                            </MudTd>
+                        </RowTemplate>
+
+                        <NoRecordsContent>
+                            <MudText Class="pa-4">Записи не найдены</MudText>
+                        </NoRecordsContent>
+                    </MudTable>
+                </MudStack>
+            </MudTabPanel>
+        </MudTabs>
+    </MudStack>
+</MudPaper>
+
+@code
+{
+    private bool _loadingManufacturers;
+    private bool _loadingDeviceTypes;
+
+    private List<ManufacturerDto> _manufacturers = [];
+    private List<DeviceTypeDto> _deviceTypes = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadManufacturersAsync();
+        await LoadDeviceTypesAsync();
+    }
+
+    private async Task LoadManufacturersAsync()
+    {
+        try
+        {
+            _loadingManufacturers = true;
+            _manufacturers = await Http.GetFromJsonAsync<List<ManufacturerDto>>("api/manufacturers") ?? [];
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Не удалось загрузить производителей: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _loadingManufacturers = false;
+        }
+    }
+
+    private async Task LoadDeviceTypesAsync()
+    {
+        try
+        {
+            _loadingDeviceTypes = true;
+            _deviceTypes = await Http.GetFromJsonAsync<List<DeviceTypeDto>>("api/deviceTypes") ?? [];
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Не удалось загрузить типы техники: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _loadingDeviceTypes = false;
+        }
+    }
+
+    private async Task OpenCreateManufacturerDialog()
+    {
+        var parameters = new DialogParameters
+        {
+            { nameof(ManufacturerDialog.IsEditMode), false },
+            { nameof(ManufacturerDialog.InitialModel), new ManufacturerDialog.FormModel() }
+        };
+
+        var dialog = DialogService.Show<ManufacturerDialog>(
+            "Добавить производителя",
+            parameters,
+            new DialogOptions
+            {
+                CloseButton = true,
+                MaxWidth = MaxWidth.Small,
+                FullWidth = true,
+                CloseOnEscapeKey = true
+            });
+
+        var result = await dialog.Result;
+
+        if (!result.Canceled)
+        {
+            await LoadManufacturersAsync();
+        }
+    }
+
+    private async Task OpenEditManufacturerDialog(ManufacturerDto item)
+    {
+        var parameters = new DialogParameters
+        {
+            { nameof(ManufacturerDialog.IsEditMode), true },
+            { nameof(ManufacturerDialog.InitialModel), new ManufacturerDialog.FormModel
+                {
+                    Id = item.Id,
+                    Name = item.Name,
+                    Description = item.Description
+                }
+            }
+        };
+
+        var dialog = DialogService.Show<ManufacturerDialog>(
+            "Редактировать производителя",
+            parameters,
+            new DialogOptions
+            {
+                CloseButton = true,
+                MaxWidth = MaxWidth.Small,
+                FullWidth = true,
+                CloseOnEscapeKey = true
+            });
+
+        var result = await dialog.Result;
+
+        if (!result.Canceled)
+        {
+            await LoadManufacturersAsync();
+        }
+    }
+
+    private async Task ConfirmDeleteManufacturer(ManufacturerDto item)
+    {
+        var confirmed = await DialogService.ShowMessageBox(
+            "Удаление",
+            $"Удалить производителя «{item.Name}»?",
+            yesText: "Удалить",
+            cancelText: "Отмена");
+
+        if (confirmed == true)
+        {
+            try
+            {
+                var response = await Http.DeleteAsync($"api/manufacturers/{item.Id}");
+                response.EnsureSuccessStatusCode();
+
+                Snackbar.Add("Производитель удалён", Severity.Success);
+                await LoadManufacturersAsync();
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add($"Не удалось удалить производителя: {ex.Message}", Severity.Error);
+            }
+        }
+    }
+
+    private async Task OpenCreateDeviceTypeDialog()
+    {
+        var parameters = new DialogParameters
+        {
+            { nameof(DeviceTypeDialog.IsEditMode), false },
+            { nameof(DeviceTypeDialog.InitialModel), new DeviceTypeDialog.FormModel() }
+        };
+
+        var dialog = DialogService.Show<DeviceTypeDialog>(
+            "Добавить тип техники",
+            parameters,
+            new DialogOptions
+            {
+                CloseButton = true,
+                MaxWidth = MaxWidth.Small,
+                FullWidth = true,
+                CloseOnEscapeKey = true
+            });
+
+        var result = await dialog.Result;
+
+        if (!result.Canceled)
+        {
+            await LoadDeviceTypesAsync();
+        }
+    }
+
+    private async Task OpenEditDeviceTypeDialog(DeviceTypeDto item)
+    {
+        var parameters = new DialogParameters
+        {
+            { nameof(DeviceTypeDialog.IsEditMode), true },
+            { nameof(DeviceTypeDialog.InitialModel), new DeviceTypeDialog.FormModel
+                {
+                    Id = item.Id,
+                    Name = item.Name,
+                    Description = item.Description
+                }
+            }
+        };
+
+        var dialog = DialogService.Show<DeviceTypeDialog>(
+            "Редактировать тип техники",
+            parameters,
+            new DialogOptions
+            {
+                CloseButton = true,
+                MaxWidth = MaxWidth.Small,
+                FullWidth = true,
+                CloseOnEscapeKey = true
+            });
+
+        var result = await dialog.Result;
+
+        if (!result.Canceled)
+        {
+            await LoadDeviceTypesAsync();
+        }
+    }
+
+    private async Task ConfirmDeleteDeviceType(DeviceTypeDto item)
+    {
+        var confirmed = await DialogService.ShowMessageBox(
+            "Удаление",
+            $"Удалить тип техники «{item.Name}»?",
+            yesText: "Удалить",
+            cancelText: "Отмена");
+
+        if (confirmed == true)
+        {
+            try
+            {
+                var response = await Http.DeleteAsync($"api/deviceTypes/{item.Id}");
+                response.EnsureSuccessStatusCode();
+
+                Snackbar.Add("Тип техники удалён", Severity.Success);
+                await LoadDeviceTypesAsync();
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add($"Не удалось удалить тип техники: {ex.Message}", Severity.Error);
+            }
+        }
+    }
+
+    private static string FormatDate(DateTime date)
+        => date.ToLocalTime().ToString("dd.MM.yyyy HH:mm");
+}

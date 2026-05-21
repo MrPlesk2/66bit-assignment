@@ -1,0 +1,467 @@
+﻿@using System.Net.Http.Json
+@using Core.Shared.DTOs
+@using Features.DeviceItems.DTOs
+@using MudBlazor
+
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <DialogContent>
+        @if (_loading)
+        {
+                <MudStack AlignItems="AlignItems.Center" Class="py-8">
+                    <MudProgressCircular Indeterminate="true" />
+                </MudStack>
+        }
+        else
+        {
+                <MudText Typo="Typo.h6" Class="mb-4">
+                @(IsEditMode ? "Редактирование позиции" : "Создание позиции")
+                </MudText>
+
+                <MudForm @ref="_form">
+                    <MudGrid Spacing="2">
+
+                        <MudItem xs="12" md="6">
+                            <MudTextField T="string"
+                                          Label="Модель"
+                                          @bind-Value="_model.Model"
+                                          Required="true" />
+                        </MudItem>
+
+                        <MudItem xs="12" md="6">
+                            <MudTextField T="decimal"
+                                          Label="Цена"
+                                          @bind-Value="_model.Price"
+                                          Required="true" />
+                        </MudItem>
+
+                        <MudItem xs="12">
+                            <MudTextField T="string"
+                                          Label="URL изображения"
+                                          @bind-Value="_model.ImageUrl" />
+                        </MudItem>
+
+                        <MudItem xs="12" md="4">
+                            <MudSelect T="Guid?"
+                                       Label="Производитель"
+                                       @bind-Value="_model.ManufacturerId"
+                                       Required="true">
+                                <MudSelectItem T="Guid?" Value="@((Guid?)null)">
+                                    Выберите
+                                </MudSelectItem>
+
+                            @foreach (var manufacturer in _manufacturers)
+                            {
+                                        <MudSelectItem T="Guid?" Value="@((Guid?)manufacturer.Id)">
+                                    @manufacturer.Name
+                                        </MudSelectItem>
+                            }
+                            </MudSelect>
+                        </MudItem>
+
+                        <MudItem xs="12" md="4">
+                            <MudSelect T="Guid?"
+                                       Label="Тип техники"
+                                       @bind-Value="_model.DeviceTypeId"
+                                       Required="true">
+                                <MudSelectItem T="Guid?" Value="@((Guid?)null)">
+                                    Выберите
+                                </MudSelectItem>
+
+                            @foreach (var deviceType in _deviceTypes)
+                            {
+                                        <MudSelectItem T="Guid?" Value="@((Guid?)deviceType.Id)">
+                                    @deviceType.Name
+                                        </MudSelectItem>
+                            }
+                            </MudSelect>
+                        </MudItem>
+
+                        <MudItem xs="12" md="4">
+                                <MudSelect T="LookupDto"
+                                           Label="Страна поставки"
+                                           Value="_selectedCountry"
+                                           ValueChanged="OnCountryChanged"
+                                           Required="true"
+                                           ToStringFunc="@(x => x?.Name ?? string.Empty)">
+                                <MudSelectItem T="LookupDto" Value="null">
+                                    Выберите
+                                </MudSelectItem>
+
+                            @foreach (var country in _countries.OrderBy(x => x.Name))
+                            {
+                                        <MudSelectItem T="LookupDto" Value="@country">
+                                    @country.Name
+                                        </MudSelectItem>
+                            }
+                            </MudSelect>
+                        </MudItem>
+
+                        <MudItem xs="12" Class="d-flex gap-2">
+                            <MudButton Variant="Variant.Outlined"
+                                       Color="Color.Primary"
+                                       ButtonType="ButtonType.Button"
+                                       OnClick="ToggleAddCountryForm">
+                            @(_showAddCountryForm ? "Скрыть добавление страны" : "Добавить страну")
+                            </MudButton>
+
+                            <MudButton Variant="Variant.Outlined"
+                                       Color="Color.Primary"
+                                       ButtonType="ButtonType.Button"
+                                       OnClick="ToggleCountryList">
+                            @(_showCountryList ? "Скрыть удаление страны" : "Удалить страну")
+                            </MudButton>
+                        </MudItem>
+
+                    @if (_showAddCountryForm)
+                    {
+                                <MudItem xs="12">
+                                    <MudPaper Class="pa-3 mt-2" Outlined="true">
+                                        <MudText Typo="Typo.subtitle2" Class="mb-2">
+                                            Добавить новую страну
+                                        </MudText>
+
+                                        <MudGrid Spacing="2">
+                                            <MudItem xs="12" md="6">
+                                                <MudTextField T="string"
+                                                              Label="Название страны"
+                                                              @bind-Value="_newCountryName" />
+                                            </MudItem>
+
+                                            <MudItem xs="12" md="6" Class="d-flex align-center">
+                                                <MudButton Variant="Variant.Filled"
+                                                           Color="Color.Primary"
+                                                           ButtonType="ButtonType.Button"
+                                                           OnClick="AddCountryAsync">
+                                                    Добавить страну
+                                                </MudButton>
+                                            </MudItem>
+                                        </MudGrid>
+                                    </MudPaper>
+                                </MudItem>
+                    }
+
+                    @if (_showCountryList)
+                    {
+                                <MudItem xs="12">
+                                    <MudPaper Class="pa-3 mt-2" Outlined="true">
+                                        <MudText Typo="Typo.subtitle2" Class="mb-2">
+                                            Список стран
+                                        </MudText>
+
+                                @if (_countries.Count == 0)
+                                {
+                                                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                                                    Стран пока нет
+                                                </MudText>
+                                }
+                                else
+                                {
+                                                <MudStack Spacing="1">
+                                        @foreach (var country in _countries.OrderBy(x => x.Name))
+                                        {
+                                                            <MudPaper Class="pa-2" Outlined="true">
+                                                                <MudStack Row="true"
+                                                                          AlignItems="AlignItems.Center"
+                                                                          Justify="Justify.SpaceBetween">
+                                                                    <MudText>@country.Name</MudText>
+
+                                                                    <MudIconButton Icon="@Icons.Material.Filled.Delete"
+                                                                                   Color="Color.Error"
+                                                                                   Title="Удалить страну"
+                                                                                   OnClick="() => DeleteCountryAsync(country)" />
+                                                                </MudStack>
+                                                            </MudPaper>
+                                        }
+                                                </MudStack>
+                                }
+                                    </MudPaper>
+                                </MudItem>
+                    }
+
+                    </MudGrid>
+                </MudForm>
+        }
+    </DialogContent>
+
+    <DialogActions>
+        <div class="px-4 pb-4 d-flex gap-2">
+            <MudButton Variant="Variant.Filled"
+                       Color="Color.Success"
+                       ButtonType="ButtonType.Button"
+                       OnClick="SaveAsync">
+                Сохранить
+            </MudButton>
+
+            <MudButton Variant="Variant.Text"
+                       ButtonType="ButtonType.Button"
+                       OnClick="CancelAsync">
+                Отмена
+            </MudButton>
+        </div>
+    </DialogActions>
+</MudDialog>
+
+@code
+{
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public Guid? ItemId { get; set; }
+
+    private MudForm? _form;
+    private bool _loading = true;
+
+    private readonly DeviceItemEditModel _model = new();
+
+    private List<LookupDto> _manufacturers = [];
+    private List<LookupDto> _deviceTypes = [];
+    private List<LookupDto> _countries = [];
+
+    private string _newCountryName = string.Empty;
+    private bool _showCountryList = false;
+    private bool _showAddCountryForm = false;
+
+    private LookupDto? _selectedCountry;
+
+    private bool IsEditMode => ItemId.HasValue && ItemId.Value != Guid.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            await LoadLookupsAsync();
+
+            if (IsEditMode)
+            {
+                await LoadExistingAsync(ItemId!.Value);
+            }
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task LoadLookupsAsync()
+    {
+        _manufacturers = await Http.GetFromJsonAsync<List<LookupDto>>("api/manufacturers/lookup") ?? [];
+        _deviceTypes = await Http.GetFromJsonAsync<List<LookupDto>>("api/devicetypes/lookup") ?? [];
+        _countries = await Http.GetFromJsonAsync<List<LookupDto>>("api/countries/lookup") ?? [];
+
+        if (_model.CountryId is not null)
+        {
+            _selectedCountry = _countries.FirstOrDefault(x => x.Id == _model.CountryId.Value);
+        }
+    }
+
+    private async Task LoadExistingAsync(Guid id)
+    {
+        var item = await Http.GetFromJsonAsync<DeviceItemDto>($"api/deviceitems/{id}");
+
+        if (item is null)
+        {
+            Snackbar.Add("Не удалось загрузить позицию", Severity.Error);
+            return;
+        }
+
+        _model.Model = item.Model;
+        _model.Price = item.Price;
+        _model.ImageUrl = item.ImageUrl;
+        _model.ManufacturerId = item.ManufacturerId;
+        _model.DeviceTypeId = item.DeviceTypeId;
+        _model.CountryId = item.CountryId;
+
+        _selectedCountry = _countries.FirstOrDefault(x => x.Id == item.CountryId);
+    }
+
+    private Task OnCountryChanged(LookupDto? value)
+    {
+        _selectedCountry = value;
+        _model.CountryId = value?.Id;
+
+        return Task.CompletedTask;
+    }
+
+    private void ToggleCountryList()
+    {
+        _showCountryList = !_showCountryList;
+    }
+
+    private void ToggleAddCountryForm()
+    {
+        _showAddCountryForm = !_showAddCountryForm;
+    }
+
+    private async Task AddCountryAsync()
+    {
+        var name = _newCountryName.Trim();
+
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            Snackbar.Add("Введите название страны", Severity.Warning);
+            return;
+        }
+
+        var response = await Http.PostAsJsonAsync("api/countries", new { name });
+
+        if (!response.IsSuccessStatusCode)
+        {
+            Snackbar.Add("Не удалось добавить страну", Severity.Error);
+            return;
+        }
+
+        Guid createdId = Guid.Empty;
+        var raw = (await response.Content.ReadAsStringAsync()).Trim().Trim('"');
+
+        if (!Guid.TryParse(raw, out createdId))
+        {
+            await LoadLookupsAsync();
+
+            var matched = _countries.FirstOrDefault(x =>
+                string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase));
+
+            if (matched is not null)
+            {
+                createdId = matched.Id;
+                _selectedCountry = matched;
+            }
+        }
+
+        if (createdId == Guid.Empty)
+        {
+            Snackbar.Add("Страна добавлена, но не удалось определить ее идентификатор", Severity.Warning);
+            return;
+        }
+
+        var existing = _countries.FirstOrDefault(x => x.Id == createdId);
+        if (existing is null)
+        {
+            existing = new LookupDto
+                {
+                    Id = createdId,
+                    Name = name
+                };
+            _countries.Add(existing);
+        }
+
+        _selectedCountry = existing;
+        _model.CountryId = existing.Id;
+
+        _newCountryName = string.Empty;
+        _showAddCountryForm = false;
+
+        Snackbar.Add("Страна добавлена", Severity.Success);
+    }
+
+    private async Task DeleteCountryAsync(LookupDto country)
+    {
+        var response = await Http.DeleteAsync($"api/countries/{country.Id}");
+
+        if (!response.IsSuccessStatusCode)
+        {
+            Snackbar.Add("Не удалось удалить страну", Severity.Error);
+            return;
+        }
+
+        _countries.RemoveAll(x => x.Id == country.Id);
+
+        if (_selectedCountry?.Id == country.Id)
+        {
+            _selectedCountry = null;
+            _model.CountryId = null;
+        }
+
+        Snackbar.Add("Страна удалена", Severity.Success);
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_form is not null)
+        {
+            await _form.Validate();
+        }
+
+        if (string.IsNullOrWhiteSpace(_model.Model))
+        {
+            Snackbar.Add("Введите модель", Severity.Warning);
+            return;
+        }
+
+        if (_model.Price <= 0)
+        {
+            Snackbar.Add("Введите корректную цену", Severity.Warning);
+            return;
+        }
+
+        if (_model.ManufacturerId is null ||
+            _model.DeviceTypeId is null ||
+            _model.CountryId is null)
+        {
+            Snackbar.Add("Заполните все справочники", Severity.Warning);
+            return;
+        }
+
+        if (!IsEditMode)
+        {
+            var createDto = new CreateDeviceItemDto
+                {
+                    Model = _model.Model.Trim(),
+                    Price = _model.Price,
+                    ImageUrl = string.IsNullOrWhiteSpace(_model.ImageUrl) ? null : _model.ImageUrl.Trim(),
+                    ManufacturerId = _model.ManufacturerId.Value,
+                    DeviceTypeId = _model.DeviceTypeId.Value,
+                    CountryId = _model.CountryId.Value
+                };
+
+            var response = await Http.PostAsJsonAsync("api/deviceitems", createDto);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                Snackbar.Add("Не удалось создать позицию", Severity.Error);
+                return;
+            }
+        }
+        else
+        {
+            var updateDto = new UpdateDeviceItemDto
+                {
+                    Id = ItemId!.Value,
+                    Model = _model.Model.Trim(),
+                    Price = _model.Price,
+                    ImageUrl = string.IsNullOrWhiteSpace(_model.ImageUrl) ? null : _model.ImageUrl.Trim(),
+                    ManufacturerId = _model.ManufacturerId.Value,
+                    DeviceTypeId = _model.DeviceTypeId.Value,
+                    CountryId = _model.CountryId.Value
+                };
+
+            var response = await Http.PutAsJsonAsync($"api/deviceitems/{ItemId!.Value}", updateDto);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                Snackbar.Add("Не удалось обновить позицию", Severity.Error);
+                return;
+            }
+        }
+
+        MudDialog.Close(DialogResult.Ok(true));
+    }
+
+    private void CancelAsync()
+    {
+        MudDialog.Cancel();
+    }
+
+    private sealed class DeviceItemEditModel
+    {
+        public string Model { get; set; } = string.Empty;
+        public decimal Price { get; set; }
+        public string? ImageUrl { get; set; }
+        public Guid? ManufacturerId { get; set; }
+        public Guid? DeviceTypeId { get; set; }
+        public Guid? CountryId { get; set; }
+    }
+}
